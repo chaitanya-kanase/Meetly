@@ -4,14 +4,21 @@ import cookieParser from "cookie-parser"
 import { notFoundHandeler, errorHandeler } from "./middlewares/error.middleware.js"
 import userRouter from "./routes/user.routes.js";
 import helmet from "helmet"
+import { csrfProtection } from "./middlewares/csrf.middleware.js";
 
 const app = express()
 app.use(helmet())
 
 app.use(cors({
     origin:process.env.CORS_ORIGIN,
-    credentials:true
+    credentials:true,
+    allowedHeaders: [
+        "Content-Type",
+        "X-CSRF-Protection"
+    ]
 }))
+
+app.use(csrfProtection);
 
 app.use(express.json())
 app.use(cookieParser())
