@@ -2,8 +2,11 @@ import express from "express"
 import cors from "cors"
 import cookieParser from "cookie-parser"
 import { notFoundHandeler, errorHandeler } from "./middlewares/error.middleware.js"
+import userRouter from "./routes/user.routes.js";
+import helmet from "helmet"
 
 const app = express()
+app.use(helmet())
 
 app.use(cors({
     origin:process.env.CORS_ORIGIN,
@@ -23,6 +26,8 @@ app.get("/api/v1/health", (req, res) => {
         timestamp: new Date().toISOString()
     });
 });
+
+app.use("/api/v1/users",userRouter);
 
 app.use(notFoundHandeler)
 app.use(errorHandeler)
