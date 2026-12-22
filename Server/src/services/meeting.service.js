@@ -118,8 +118,9 @@ const startMeeting = async (meetingCode, userId) => {
 }
 
 const joinMeeting = async (meeting_code, userId) => {
+
     if (!mongoose.isObjectIdOrHexString(userId)) {
-        throw new ApiError(400, "Enter a valid user Id");
+        throw new ApiError(400, "Invalid user ID");
     }
 
     if (
@@ -129,42 +130,79 @@ const joinMeeting = async (meeting_code, userId) => {
         throw new ApiError(400, "Invalid meeting code");
     }
 
-    const meeting = await Meeting.findOne({ meeting_code });
+    return await mongoose.connection.transaction(async (session) => {
 
-
-    if (!meeting) {
-        throw new ApiError(404, "Meeting does not exist");
-    }
-
-    if (meeting.status !== MEETING_STATUS.ACTIVE) {
-        throw new ApiError(409, "Meeting has not started");
-    }
-
-    const meetingParticipant = await MeetingParticipant.findOneAndUpdate(
-        {
-            meetingId: meeting._id,
-            userId: userId
-        },
-        {
-            $set: {
-                joinedAt: new Date(),
-                leftAt: null
+        const meeting = await Meeting.findOneAndUpdate(
+            {
+                meeting_code: meeting_code.toLowerCase(),
+                status: MEETING_STATUS.ACTIVE
             },
-            $setOnInsert: {
-                role: meeting.host_id.equals(userId)
-                    ? PARTICIPANT_ROLE.HOST
-                    : PARTICIPANT_ROLE.PARTICIPANT
+            {
+                $inc: {
+                    membershipVersion: 1
+                }
+            },
+            {
+                new: true,
+                session
             }
-        },
-        {
-            new: true,
-            upsert: true,
-            runValidators: true
-        }
-    );
+        );
 
-    return meetingParticipant;
-}
+        if (!meeting) {
+
+            const existingMeeting = await Meeting.exists({
+                meeting_code: meeting_code.toLowerCase()
+            }).session(session);
+
+            if (!existingMeeting) {
+                throw new ApiError(404, "Meeting does not exist");
+            }
+
+            throw new ApiError(409, "Meeting is not active");
+        }
+
+        const existingParticipant = await MeetingParticipant.findOne({
+            meetingId: meeting._id,
+            userId
+        }).session(session);
+
+        // Participant has already joined
+        if (
+            existingParticipant &&
+            existingParticipant.joinedAt !== null &&
+            existingParticipant.leftAt === null
+        ) {
+            return existingParticipant;
+        }
+
+        // First join or rejoining after leaving
+        const participant = await MeetingParticipant.findOneAndUpdate(
+            {
+                meetingId: meeting._id,
+                userId
+            },
+            {
+                $set: {
+                    joinedAt: new Date(),
+                    leftAt: null
+                },
+                $setOnInsert: {
+                    role: meeting.host_id.equals(userId)
+                        ? PARTICIPANT_ROLE.HOST
+                        : PARTICIPANT_ROLE.PARTICIPANT
+                }
+            },
+            {
+                new: true,
+                upsert: true,
+                runValidators: true,
+                session
+            }
+        );
+
+        return participant;
+    });
+};
 
 const leaveMeeting = async (meeting_code, userId) => {
     if (!mongoose.isObjectIdOrHexString(userId)) {
