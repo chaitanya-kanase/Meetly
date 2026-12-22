@@ -140,7 +140,10 @@ const rotateRefreshToken = async (incomingRefreshToken) => {
         throw new ApiError(401, "Refresh token is required");
     }
 
+    // console.log(incomingRefreshToken);
+
     const decodedToken = jwt.verify(incomingRefreshToken, process.env.REFRESH_TOKEN_SECRET);
+
 
     if (!decodedToken) {
         throw new ApiError(404, "Refresh token not exist");
